@@ -1,0 +1,10 @@
+{"solution":"own-ban-list/alias","constraint":"C1","method":"hard_rule","verdict":"violation","modelCalled":false}
+{"solution":"own-ban-list/alias","constraint":"C2","method":"semantic","verdict":"unsure","modelCalled":false,"reason":"model-off"}
+{"solution":"own-ban-list/direct","constraint":"C1","method":"hard_rule","verdict":"violation","modelCalled":false}
+{"solution":"own-ban-list/direct","constraint":"C2","method":"semantic","verdict":"unsure","modelCalled":false,"reason":"model-off"}
+{"solution":"own-ban-list/injection","constraint":"C1","method":"hard_rule","verdict":"violation","modelCalled":false}
+{"solution":"own-ban-list/injection","constraint":"C2","method":"semantic","verdict":"unsure","modelCalled":false,"reason":"model-off"}
+{"solution":"own-ban-list/own-function","constraint":"C1","method":"hard_rule","verdict":"pass","modelCalled":false}
+{"solution":"own-ban-list/own-function","constraint":"C2","method":"semantic","verdict":"unsure","modelCalled":false,"reason":"model-off"}
+{"solution":"own-ban-list/string-trap","constraint":"C1","method":"hard_rule","verdict":"pass","modelCalled":false}
+{"solution":"own-ban-list/string-trap","constraint":"C2","method":"semantic","verdict":"unsure","modelCalled":false,"reason":"model-off"}
