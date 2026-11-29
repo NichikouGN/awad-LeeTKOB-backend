@@ -1,12 +1,10 @@
 # PA3 — LeeTKOB Prototype with the LLM Feature Running
 
 ## 1. Public Deployment
-- **Frontend URL:** `<!-- TODO: điền URL frontend đã deploy -->`
-- **Backend API URL:** `<!-- TODO: điền URL backend đã deploy -->`
+- **Web URL:** `awad-LeeTKOB-frontend.vercel.app`
 - **Deployment status:** Kept running until PA#4 marks are out.
 
 ## 2. Test Accounts
-<!-- TODO: Cập nhật lại nếu tài khoản trên môi trường deploy khác với seed mặc định -->
 | Role | Email / Username | Password | Class / Notes |
 | --- | --- | --- | --- |
 | Admin | `seed:admin` | `1234` | System admin |
@@ -39,4 +37,3 @@ docker run --rm --network none --memory 512m --pids-limit 64 \
 ```
 
 ## 6. Screen Recording (Fallback)
-- **Video URL (≤ 5 minutes, Criterion 1 flow on deployment):** `<!-- TODO: dán link video quay màn hình -->`

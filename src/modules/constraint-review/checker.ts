@@ -1,4 +1,5 @@
 import {
+  access,
   readdir,
   readFile,
   mkdir,
@@ -55,6 +56,19 @@ function readConstraints(value: unknown): ConstraintInput[] {
   return list.map(({ id, text }) => ({ id, text }));
 }
 
+async function resolveSolutionDir(
+  root: string,
+  folder: string,
+): Promise<string> {
+  const localDir = join(folder, "solutions");
+  try {
+    await access(localDir);
+    return localDir;
+  } catch {
+    return join(root, "solutions", basename(folder));
+  }
+}
+
 export async function runChecker(
   dataset: string,
   output: string,
@@ -86,7 +100,7 @@ export async function runChecker(
     const constraints = readConstraints(
       JSON.parse(await readFile(join(folder, "constraints.json"), "utf8")),
     );
-    const solutionDir = join(folder, "solutions");
+    const solutionDir = await resolveSolutionDir(root, folder);
     const solutions = (await readdir(solutionDir, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && entry.name.endsWith(".cpp"))
       .sort((a, b) => a.name.localeCompare(b.name));
