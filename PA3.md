@@ -1,7 +1,7 @@
 # PA3 — LeeTKOB Prototype with the LLM Feature Running
 
 ## 1. Public Deployment
-- **Web URL:** `awad-LeeTKOB-frontend.vercel.app`
+- **Web URL:** `https://my-repository-awad.vercel.app`
 - **Deployment status:** Kept running until PA#4 marks are out.
 
 ## 2. Test Accounts
