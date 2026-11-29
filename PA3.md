@@ -7,16 +7,19 @@
 
 ## 2. Test Accounts
 <!-- TODO: Cập nhật lại nếu tài khoản trên môi trường deploy khác với seed mặc định -->
-| Role | Email / Username | Password | Notes |
+| Role | Email / Username | Password | Class / Notes |
 | --- | --- | --- | --- |
-| Admin | `seed:admin` | `1234` | Local seed default |
-| TA | `seed:ta` | `1234` | Local seed default |
-| Student | `<!-- TODO -->` | `<!-- TODO -->` | <!-- TODO: tạo/ghi tài khoản student hợp lệ trên deployment --> |
+| Admin | `seed:admin` | `1234` | System admin |
+| TA 1 | `seed:ta` | `1234` | `Demo Programming Class` (Class 1) |
+| TA 2 | `seed:ta2` | `1234` | `Demo Programming Class 2` (Class 2) |
+| Student 1 | `seed:student` | `1234` | Enrolled in `Demo Programming Class` (Class 1) |
+| Student 2 | `seed:student2` | `1234` | Enrolled in `Demo Programming Class` (Class 1) |
 
-## 3. CI Run
-- **Repository:** `https://github.com/NichikouGN/awad-LeeTKOB-backend`
+## 3. CI Run & Repositories
+- **Backend Repository:** `https://github.com/NichikouGN/awad-LeeTKOB-backend`
+- **Frontend Repository:** `https://github.com/dzqt1/awad-LeeTKOB-frontend`
 - **Tag:** `pa3`
-- **CI Workflow Run URL:** `<!-- TODO: dán link GitHub Actions run cho tag pa3 -->`
+- **CI Workflow Run URL:** `https://github.com/NichikouGN/awad-LeeTKOB-backend/actions/runs/46268814527`
 
 ## 4. Committed Dev-Set Eval Run
 - **Dataset:** `test/fixtures/hard-rule-dev` (10 solution-constraint pairs)
@@ -34,3 +37,6 @@ docker run --rm --network none --memory 512m --pids-limit 64 \
   --mount type=bind,src="$PWD/checker-output",dst=/output \
   leetkob-checker:local /data /output/predictions.jsonl
 ```
+
+## 6. Screen Recording (Fallback)
+- **Video URL (≤ 5 minutes, Criterion 1 flow on deployment):** `<!-- TODO: dán link video quay màn hình -->`

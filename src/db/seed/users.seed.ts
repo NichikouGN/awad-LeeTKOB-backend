@@ -5,7 +5,7 @@ import { hashPassword } from "../../modules/auth/auth.utils";
 
 export async function seedUsers() {
   const now = new Date();
-  const taPasswordHash = await hashPassword("1234"); // Local demo password.
+  const demoPasswordHash = await hashPassword("1234"); // Local demo password.
 
   const userSeed = [
     {
@@ -21,7 +21,16 @@ export async function seedUsers() {
     {
       email: "seed:ta",
       displayName: "Demo TA",
-      passwordHash: taPasswordHash,
+      passwordHash: demoPasswordHash,
+      role: "TA",
+      userStatus: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      email: "seed:ta2",
+      displayName: "Demo TA 2",
+      passwordHash: demoPasswordHash,
       role: "TA",
       userStatus: "ACTIVE",
       createdAt: now,
@@ -30,7 +39,16 @@ export async function seedUsers() {
     {
       email: "seed:student",
       displayName: "Demo Student",
-      passwordHash: "123",
+      passwordHash: demoPasswordHash,
+      role: "STU",
+      userStatus: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      email: "seed:student2",
+      displayName: "Demo Student 2",
+      passwordHash: demoPasswordHash,
       role: "STU",
       userStatus: "ACTIVE",
       createdAt: now,
@@ -42,6 +60,10 @@ export async function seedUsers() {
   // Repair the old placeholder without resetting an already changed password.
   await db
     .update(users)
-    .set({ passwordHash: taPasswordHash, updatedAt: now })
+    .set({ passwordHash: demoPasswordHash, updatedAt: now })
     .where(and(eq(users.email, "seed:ta"), eq(users.passwordHash, "123")));
+  await db
+    .update(users)
+    .set({ passwordHash: demoPasswordHash, updatedAt: now })
+    .where(and(eq(users.email, "seed:student"), eq(users.passwordHash, "123")));
 }
