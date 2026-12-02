@@ -8,7 +8,7 @@ import type {
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const INPUT_USD_PER_MILLION = 0.3;
 export const OUTPUT_USD_PER_MILLION = 2.5;
-const MAX_OUTPUT_TOKENS = 2048;
+const MAX_OUTPUT_TOKENS = 1500;
 const MAX_RESPONSE_BYTES = 131_072;
 export const verdictSchema = {
   type: "object",
