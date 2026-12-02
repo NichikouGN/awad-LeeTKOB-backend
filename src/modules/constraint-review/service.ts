@@ -11,6 +11,7 @@ import { sanitizeModelInput } from "./privacy";
 import { ModelProviderError } from "./gemini-model";
 import { parseAndValidateModelOutput } from "./schema-guardrail";
 import { ModelTimeoutError, withModelTimeout } from "./timeout-guardrail";
+import { reserveLabBudget } from "./cost-cap-guardrail";
 
 type DecisionLog = {
   submission?: string;
@@ -103,24 +104,18 @@ export class ConstraintReviewService implements ConstraintReviewer {
               sourceCode: sanitized.sourceCode,
             };
             if (this.options.ledger) {
-              if (!input.labId)
-                throw new ModelProviderError("model-budget-scope-missing");
-              const amountMicros =
-                this.options.model.estimateCostMicros?.(prompt);
-              if (!amountMicros)
-                throw new ModelProviderError("model-cost-estimate-missing");
-              reservedMicros = amountMicros;
-              reservation = await this.options.ledger.reserve({
-                scope: input.labId,
+              const reserved = await reserveLabBudget({
+                ledger: this.options.ledger,
+                model: this.options.model,
+                labId: input.labId,
                 submissionId: input.submissionId,
                 attemptNumber: input.attemptNumber,
                 constraintId: result.constraint,
-                amountMicros,
                 limitMicros: this.options.labBudgetMicros ?? 1_000_000,
                 prompt,
               });
-              if (!reservation)
-                throw new ModelProviderError("model-budget-exhausted");
+              reservation = reserved.reservationId;
+              reservedMicros = reserved.reservedMicros;
             }
             modelCalled = true;
             result.method = "model";

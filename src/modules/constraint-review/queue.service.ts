@@ -1,5 +1,6 @@
 import { AppError } from "../../libs/errors/app-error";
 import type { LabService } from "../lab/lab.service";
+import { formatProposalReason } from "./cost-cap-guardrail";
 
 export type Evidence = { line: number; text: string };
 export type Decision = {
@@ -93,8 +94,14 @@ export class ReviewService {
     const filtered = rows.filter(
       (r) => view === "all" || (r.required && !r.decision),
     );
+    const items = filtered
+      .slice((page - 1) * limit, page * limit)
+      .map((row) => ({
+        ...row,
+        proposalReasonDetail: formatProposalReason(row.proposalReason),
+      }));
     return {
-      items: filtered.slice((page - 1) * limit, page * limit),
+      items,
       total: filtered.length,
       page,
       limit,
