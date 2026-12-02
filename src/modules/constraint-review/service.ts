@@ -68,12 +68,7 @@ function normalizeOutput(
       evidenceItems.push({ line: evidence.line, text: evidence.text });
       continue;
     }
-
-    const matches = lines.flatMap((line, index) =>
-      line === evidence.text ? [index + 1] : [],
-    );
-    if (matches.length !== 1) return null;
-    evidenceItems.push({ line: matches[0], text: evidence.text });
+    return null;
   }
 
   return {
