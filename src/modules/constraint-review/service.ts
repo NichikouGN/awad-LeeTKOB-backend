@@ -12,6 +12,7 @@ import { ModelProviderError } from "./gemini-model";
 import { parseAndValidateModelOutput } from "./schema-guardrail";
 import { ModelTimeoutError, withModelTimeout } from "./timeout-guardrail";
 import { reserveLabBudget } from "./cost-cap-guardrail";
+import { isFreeOfModelDeduction } from "./no-deduction-guardrail";
 
 type DecisionLog = {
   submission?: string;
@@ -133,11 +134,9 @@ export class ConstraintReviewService implements ConstraintReviewer {
             );
             usage = invocation.usage;
             const output = invocation.output;
-            const normalizedOutput = normalizeOutput(
-              output,
-              sanitized.sourceCode,
-              result.constraint,
-            );
+            const normalizedOutput = isFreeOfModelDeduction(output)
+              ? normalizeOutput(output, sanitized.sourceCode, result.constraint)
+              : null;
             if (
               usage &&
               reservation &&
