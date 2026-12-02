@@ -689,7 +689,7 @@ export async function checkHardRules(
         delete result.reason;
       } else if (ambiguous) result.reason = "cpp-name-resolution-ambiguous";
       else {
-        result.verdict = "pass";
+        result.verdict = "violation";
         delete result.reason;
       }
     }
