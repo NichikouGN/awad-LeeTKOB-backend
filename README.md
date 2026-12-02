@@ -58,11 +58,12 @@ running it outside CI.
 
 ## Endpoint contract
 
-The PA2 milestone contract is [`docs/contract/post-lab-publish.md`](docs/contract/post-lab-publish.md), at `POST /api/v1/labs/{labId}/publish`. The final-product contract is [`docs/contract/post-lab-publish-v2.md`](docs/contract/post-lab-publish-v2.md), at `POST /api/v2/labs/{labId}/publish`. Both are contract documents; neither route is currently mounted. Current route behavior is described in the implementation status and route modules.
+The PA2 milestone contract is [`docs/contract/post-lab-publish.md`](docs/contract/post-lab-publish.md), at `POST /api/v1/labs/{labId}/publish` (also mounted at `POST /labs/{labId}/publish`, enforced by the human review gate before publishing grades and deductions). The final-product contract is [`docs/contract/post-lab-publish-v2.md`](docs/contract/post-lab-publish-v2.md), at `POST /api/v2/labs/{labId}/publish`.
 
 ## Secrets and model spending
 
-The worker and checker support the real Gemini API using `gemini-3.5-flash-lite`.
+The worker and checker support the real Gemini API using `gemini-3.5-flash-lite`
+at model host `generativelanguage.googleapis.com`.
 Calls remain disabled by default (`MODEL_OFF=1`). Add your key only to the
 backend's ignored `.env`, then set:
 
