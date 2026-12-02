@@ -1,0 +1,17 @@
+[
+  {
+    "id": "C1",
+    "text": "Do not use STL dynamic containers: `std::vector`, `std::list`, `std::bitset` ",
+    "deduction": 3
+  },
+  {
+    "id": "C2",
+    "text": "Do not use <cmath> functions: `std::sqrt`, `std::pow` ",
+    "deduction": 3
+  },
+  {
+    "id": "C3",
+    "text": "Find primes using the Sieve of Eratosthenes: mark multiples of prime numbers as composite, then output the unmarked numbers. Do not test each candidate for primality by trial division or use a different prime-finding algorithm.",
+    "deduction": 3
+  }
+]
