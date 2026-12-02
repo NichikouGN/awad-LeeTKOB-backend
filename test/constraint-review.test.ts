@@ -73,6 +73,46 @@ for (const output of [
     });
   });
 
+it("corrects a mismatched evidence line when its text occurs only once", async () => {
+  const service = new ConstraintReviewService({
+    modelOff: false,
+    model: {
+      review: async () => ({
+        verdict: "pass",
+        evidence: [{ line: 1, text: "int main() {}" }],
+      }),
+    },
+  });
+  expect((await service.review(input))[1]).toMatchObject({
+    verdict: "pass",
+    evidence: [{ line: 2, text: "int main() {}" }],
+  });
+});
+
+it("rejects a mismatched evidence line when its text appears more than once", async () => {
+  const service = new ConstraintReviewService({
+    modelOff: false,
+    model: {
+      review: async () => ({
+        verdict: "pass",
+        evidence: [{ line: 1, text: "int main() {}" }],
+      }),
+    },
+  });
+  expect(
+    (
+      await service.review({
+        ...input,
+        sourceCode: `${input.sourceCode}\nint main() {}`,
+      })
+    )[1],
+  ).toMatchObject({
+    verdict: "unsure",
+    evidence: [],
+    reason: "model-output-invalid",
+  });
+});
+
 it("aborts a timed-out fake model and returns unsure", async () => {
   let signal: AbortSignal | undefined;
   const service = new ConstraintReviewService({

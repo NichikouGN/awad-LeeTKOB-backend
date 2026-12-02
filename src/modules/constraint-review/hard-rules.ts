@@ -223,6 +223,15 @@ function references(
           line: fn.startPosition.row + 1,
           scope: snapshot(scope),
         });
+      else if (fn?.type === "field_expression") {
+        const field = fn.childForFieldName("field");
+        if (field)
+          refs.push({
+            name: nameOf(field),
+            line: field.startPosition.row + 1,
+            scope: snapshot(scope),
+          });
+      }
     } else if (
       ["template_function", "template_type", "type_identifier"].includes(
         node.type,
@@ -254,6 +263,284 @@ function references(
   return refs;
 }
 
+function expandSimpleObjectMacros(
+  sourceCode: string,
+  all: Node[],
+): string | null {
+  const directives = all.filter(
+    (node) =>
+      node.type.startsWith("preproc_") &&
+      node.type !== "preproc_arg" &&
+      node.type !== "preproc_params",
+  );
+  const definitions: {
+    name: string;
+    replacement: string;
+    end: number;
+  }[] = [];
+  const names = new Set<string>();
+
+  for (const directive of directives) {
+    if (directive.type === "preproc_include") continue;
+    if (directive.type !== "preproc_def") return null;
+    const match = directive.text.match(
+      /^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z_0-9]*)[ \t]+([^\r\n]+?)[ \t]*(?:\r?\n)?$/,
+    );
+    const replacement = match?.[2].trim();
+    if (
+      !match ||
+      !replacement ||
+      names.has(match[1]) ||
+      names.size >= 256 ||
+      /[#\\'"`]|\/[/*]/.test(replacement)
+    )
+      return null;
+    names.add(match[1]);
+    definitions.push({
+      name: match[1],
+      replacement,
+      end: directive.endIndex,
+    });
+  }
+  if (!definitions.length) return sourceCode;
+  const definitionsByName = new Map(
+    definitions.map((definition) => [definition.name, definition]),
+  );
+  const directiveRanges = directives
+    .map(({ startIndex, endIndex }) => ({ start: startIndex, end: endIndex }))
+    .sort((a, b) => a.start - b.start);
+  const insideDirective = (node: Node) => {
+    let low = 0;
+    let high = directiveRanges.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (directiveRanges[middle].start <= node.startIndex) low = middle + 1;
+      else high = middle;
+    }
+    const range = directiveRanges[low - 1];
+    return !!range && node.endIndex <= range.end;
+  };
+
+  const expand = (
+    text: string,
+    position: number,
+    chain: Set<string> = new Set(),
+  ): string | null => {
+    let result = "";
+    let cursor = 0;
+    const identifiers = /[A-Za-z_][A-Za-z_0-9]*/g;
+    for (const match of text.matchAll(identifiers)) {
+      const start = match.index;
+      const name = match[0];
+      result += text.slice(cursor, start);
+      const definition = definitionsByName.get(name);
+      if (!definition || definition.end > position) {
+        result += name;
+      } else {
+        if (chain.has(name) || chain.size >= 16) return null;
+        const nextChain = new Set(chain);
+        nextChain.add(name);
+        const expanded = expand(definition.replacement, position, nextChain);
+        if (expanded === null) return null;
+        result += expanded;
+      }
+      cursor = start + name.length;
+    }
+    return result + text.slice(cursor);
+  };
+
+  const edits: { start: number; end: number; text: string }[] = directives
+    .filter((directive) => directive.type === "preproc_def")
+    .map((directive) => ({
+      start: directive.startIndex,
+      end: directive.endIndex,
+      text: directive.text.replace(/[^\r\n]/g, " "),
+    }));
+  let expandedBytes = Buffer.byteLength(sourceCode);
+  for (const node of all) {
+    if (
+      node.childCount !== 0 ||
+      !/^[A-Za-z_][A-Za-z_0-9]*$/.test(node.text) ||
+      insideDirective(node)
+    )
+      continue;
+    const definition = definitionsByName.get(node.text);
+    if (!definition || definition.end > node.startIndex) continue;
+    const replacement = expand(definition.replacement, node.startIndex);
+    if (replacement === null) return null;
+    expandedBytes +=
+      Buffer.byteLength(replacement) - Buffer.byteLength(node.text);
+    if (expandedBytes > 65_536) return null;
+    edits.push({
+      start: node.startIndex,
+      end: node.endIndex,
+      text: replacement,
+    });
+  }
+
+  let expanded = sourceCode;
+  for (const edit of edits.sort((a, b) => b.start - a.start))
+    expanded =
+      expanded.slice(0, edit.start) + edit.text + expanded.slice(edit.end);
+  return Buffer.byteLength(expanded) <= 65_536 ? expanded : null;
+}
+
+type StatementMacroExpansion = {
+  sourceCode: string;
+  expansions: {
+    callLine: number;
+    definitionLine: number;
+    statementTypes: string[];
+  }[];
+};
+
+const statementKeywords: Record<string, string[]> = {
+  for_statement: ["for"],
+  for_range_loop: ["for"],
+  while_statement: ["while"],
+  do_statement: ["do", "while"],
+  goto_statement: ["goto"],
+};
+
+async function expandSafeStatementMacros(
+  sourceCode: string,
+  all: Node[],
+): Promise<StatementMacroExpansion | null> {
+  const directives = all.filter(
+    (node) =>
+      node.type.startsWith("preproc_") &&
+      node.type !== "preproc_arg" &&
+      node.type !== "preproc_params",
+  );
+  const functionDirectives = directives.filter(
+    (node) => node.type === "preproc_function_def",
+  );
+  if (!functionDirectives.length) return { sourceCode, expansions: [] };
+
+  const objectNames = new Set(
+    directives
+      .filter((node) => node.type === "preproc_def")
+      .map(
+        (node) =>
+          node.text.match(
+            /^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z_0-9]*)/,
+          )?.[1],
+      )
+      .filter((name): name is string => !!name),
+  );
+  const definitions: {
+    name: string;
+    parameters: string[];
+    replacement: string;
+    end: number;
+    line: number;
+    statementTypes: string[];
+  }[] = [];
+  const names = new Set<string>();
+
+  for (const directive of functionDirectives) {
+    const match = directive.text.match(
+      /^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z_0-9]*)\(([^()\r\n]*)\)[ \t]*([^\r\n]+?)[ \t]*(?:\r?\n)?$/,
+    );
+    const replacement = match?.[3].trim();
+    const parameters = match?.[2].trim()
+      ? match[2].split(",").map((parameter) => parameter.trim())
+      : [];
+    if (
+      !match ||
+      !replacement ||
+      replacement.length > 8_192 ||
+      objectNames.has(match[1]) ||
+      names.has(match[1]) ||
+      names.size >= 128 ||
+      parameters.length > 16 ||
+      parameters.some((parameter) => !/^[A-Za-z_]\w*$/.test(parameter)) ||
+      new Set(parameters).size !== parameters.length ||
+      /[#\\'"`]|\/[/*]/.test(replacement)
+    )
+      return null;
+
+    const probe = await parseCpp(`void __macro_probe(){${replacement} {}}`);
+    const statementTypes = nodes(probe.rootNode)
+      .filter((node) => Object.hasOwn(statementKeywords, node.type))
+      .map((node) => node.type);
+    const parseError = probe.rootNode.hasError();
+    probe.delete();
+    if (parseError || !statementTypes.length) return null;
+
+    names.add(match[1]);
+    definitions.push({
+      name: match[1],
+      parameters,
+      replacement,
+      end: directive.endIndex,
+      line: directive.startPosition.row + 1,
+      statementTypes: [...new Set(statementTypes)],
+    });
+  }
+
+  if (
+    definitions.some((definition) =>
+      definitions.some((other) =>
+        new RegExp(`\\b${other.name}\\s*\\(`).test(definition.replacement),
+      ),
+    )
+  )
+    return null;
+
+  const definitionsByName = new Map(
+    definitions.map((definition) => [definition.name, definition]),
+  );
+  const edits: { start: number; end: number; text: string }[] =
+    functionDirectives.map((directive) => ({
+      start: directive.startIndex,
+      end: directive.endIndex,
+      text: directive.text.replace(/[^\r\n]/g, " "),
+    }));
+  const expansions: StatementMacroExpansion["expansions"] = [];
+
+  for (const node of all) {
+    if (node.type !== "call_expression") continue;
+    const fn = node.childForFieldName("function");
+    const name = fn?.text.split("::").at(-1);
+    const definition = name ? definitionsByName.get(name) : undefined;
+    if (!definition || definition.end > node.startIndex) continue;
+    if (fn?.type !== "identifier") return null;
+
+    const args = node
+      .childForFieldName("arguments")
+      ?.namedChildren.map((argument) => argument.text);
+    if (!args || args.length !== definition.parameters.length) return null;
+    let replacement = definition.replacement;
+    for (const [index, parameter] of definition.parameters.entries())
+      replacement = replacement.replace(
+        new RegExp(`\\b${parameter}\\b`, "g"),
+        () => args[index],
+      );
+    edits.push({
+      start: node.startIndex,
+      end: node.endIndex,
+      text: replacement,
+    });
+    expansions.push({
+      callLine: node.startPosition.row + 1,
+      definitionLine: definition.line,
+      statementTypes: definition.statementTypes,
+    });
+  }
+
+  const orderedEdits = edits.sort((a, b) => b.start - a.start);
+  for (let index = 1; index < orderedEdits.length; index++)
+    if (orderedEdits[index - 1].start < orderedEdits[index].end) return null;
+
+  let expanded = sourceCode;
+  for (const edit of orderedEdits)
+    expanded =
+      expanded.slice(0, edit.start) + edit.text + expanded.slice(edit.end);
+  if (Buffer.byteLength(expanded) > 65_536) return null;
+  return { sourceCode: expanded, expansions };
+}
+
 export async function checkHardRules(
   sourceCode: string,
   constraints: ConstraintInput[],
@@ -272,13 +559,39 @@ export async function checkHardRules(
   try {
     if (Buffer.byteLength(sourceCode) > 65_536) throw new Error("source-limit");
     tree = await parseCpp(sourceCode);
-    const all = nodes(tree.rootNode);
-    const unsupported =
-      tree.rootNode.hasError() ||
-      all.some(
-        (node) =>
-          node.type.startsWith("preproc_") && node.type !== "preproc_include",
-      );
+    let all = nodes(tree.rootNode);
+    const statementMacros = await expandSafeStatementMacros(sourceCode, all);
+    let analysisSource = statementMacros?.sourceCode ?? sourceCode;
+    let unsupported = statementMacros === null;
+    if (!unsupported && statementMacros && analysisSource !== sourceCode) {
+      tree.delete();
+      tree = undefined;
+      tree = await parseCpp(analysisSource);
+      all = nodes(tree.rootNode);
+      unsupported = tree.rootNode.hasError();
+    } else unsupported ||= tree.rootNode.hasError();
+    const expandedSource = unsupported
+      ? null
+      : expandSimpleObjectMacros(analysisSource, all);
+    unsupported ||= expandedSource === null;
+    if (
+      !unsupported &&
+      expandedSource !== null &&
+      expandedSource !== analysisSource
+    ) {
+      tree.delete();
+      tree = undefined;
+      tree = await parseCpp(expandedSource);
+      analysisSource = expandedSource;
+      all = nodes(tree.rootNode);
+      unsupported = tree.rootNode.hasError();
+    }
+    unsupported ||= all.some(
+      (node) =>
+        node.type.startsWith("preproc_") &&
+        node.type !== "preproc_include" &&
+        node.type !== "preproc_arg",
+    );
     const refs = unsupported ? [] : references(all);
     const lines = sourceCode.split(/\r?\n/);
     for (const [index, constraint] of constraints.entries()) {
@@ -300,6 +613,50 @@ export async function checkHardRules(
       }
       const evidenceLines = new Set<number>();
       let ambiguous = false;
+      for (const node of all) {
+        const keywords = statementKeywords[node.type];
+        if (keywords?.some((keyword) => banned.includes(keyword)))
+          evidenceLines.add(node.startPosition.row + 1);
+      }
+      if (banned.includes("goto")) {
+        const functionId = (node: Node) => {
+          let current: Node | null = node;
+          while (current && current.type !== "function_definition")
+            current = current.parent;
+          return current?.id;
+        };
+        const targets = new Map<number, Set<string>>();
+        for (const node of all) {
+          if (node.type !== "goto_statement") continue;
+          const owner = functionId(node);
+          const target = node.namedChildren.find(
+            (child) => child.type === "statement_identifier",
+          )?.text;
+          if (owner === undefined || !target) continue;
+          const names = targets.get(owner) ?? new Set<string>();
+          names.add(target);
+          targets.set(owner, names);
+        }
+        for (const node of all) {
+          if (node.type !== "labeled_statement") continue;
+          const owner = functionId(node);
+          const target = node.namedChildren.find(
+            (child) => child.type === "statement_identifier",
+          )?.text;
+          if (owner !== undefined && target && targets.get(owner)?.has(target))
+            evidenceLines.add(node.startPosition.row + 1);
+        }
+      }
+      for (const expansion of statementMacros?.expansions ?? [])
+        if (
+          evidenceLines.has(expansion.callLine) &&
+          expansion.statementTypes.some((type) =>
+            statementKeywords[type]?.some((keyword) =>
+              banned.includes(keyword),
+            ),
+          )
+        )
+          evidenceLines.add(expansion.definitionLine);
       for (const ref of refs) {
         const resolved = resolve(ref.name, ref.scope);
         const candidates = [resolved];

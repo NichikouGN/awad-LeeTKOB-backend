@@ -27,40 +27,59 @@ type ReviewOptions = {
   labBudgetMicros?: number;
 };
 
-function validOutput(
+function normalizeOutput(
   value: unknown,
   sourceCode: string,
-): value is Pick<ConstraintVerdict, "verdict" | "evidence"> {
-  if (!value || typeof value !== "object") return false;
+): Pick<ConstraintVerdict, "verdict" | "evidence"> | null {
+  if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   if (
     Object.keys(record).some((key) => key !== "verdict" && key !== "evidence")
   )
-    return false;
+    return null;
   if (
     typeof record.verdict !== "string" ||
     !["pass", "violation", "unsure"].includes(record.verdict) ||
     !Array.isArray(record.evidence) ||
     record.evidence.length > 12
   )
-    return false;
+    return null;
   if (record.verdict === "violation" && record.evidence.length === 0)
-    return false;
+    return null;
   const lines = sourceCode.split(/\r?\n/);
-  return record.evidence.every((item: unknown) => {
-    if (!item || typeof item !== "object") return false;
+  const evidenceItems: { line: number; text: string }[] = [];
+  for (const item of record.evidence) {
+    if (!item || typeof item !== "object") return null;
     const evidence = item as Record<string, unknown>;
-    return (
-      Object.keys(evidence).every((key) => key === "line" || key === "text") &&
-      typeof evidence.line === "number" &&
-      Number.isInteger(evidence.line) &&
+    if (
+      Object.keys(evidence).some((key) => key !== "line" && key !== "text") ||
+      typeof evidence.line !== "number" ||
+      !Number.isInteger(evidence.line) ||
+      typeof evidence.text !== "string" ||
+      evidence.text.trim().length === 0
+    )
+      return null;
+
+    if (
       evidence.line >= 1 &&
       evidence.line <= lines.length &&
-      typeof evidence.text === "string" &&
-      evidence.text.trim().length > 0 &&
       evidence.text === lines[evidence.line - 1]
+    ) {
+      evidenceItems.push({ line: evidence.line, text: evidence.text });
+      continue;
+    }
+
+    const matches = lines.flatMap((line, index) =>
+      line === evidence.text ? [index + 1] : [],
     );
-  });
+    if (matches.length !== 1) return null;
+    evidenceItems.push({ line: matches[0], text: evidence.text });
+  }
+
+  return {
+    verdict: record.verdict as ConstraintVerdict["verdict"],
+    evidence: evidenceItems,
+  };
 }
 
 export class ConstraintReviewService implements ConstraintReviewer {
@@ -149,17 +168,21 @@ export class ConstraintReviewService implements ConstraintReviewer {
             ]);
             usage = invocation.usage;
             const output = invocation.output;
+            const normalizedOutput = normalizeOutput(
+              output,
+              sanitized.sourceCode,
+            );
             if (
               usage &&
               reservation &&
               usage.estimatedCostMicros > reservedMicros
             ) {
               result.reason = "model-cost-reservation-exceeded";
-            } else if (validOutput(output, sanitized.sourceCode)) {
-              result.verdict = output.verdict;
-              auditOutput = output;
+            } else if (normalizedOutput) {
+              auditOutput = normalizedOutput;
+              result.verdict = auditOutput.verdict;
               const originalLines = input.sourceCode.split(/\r?\n/);
-              result.evidence = output.evidence.map(({ line }) => ({
+              result.evidence = auditOutput.evidence.map(({ line }) => ({
                 line,
                 text: originalLines[line - 1],
               }));
