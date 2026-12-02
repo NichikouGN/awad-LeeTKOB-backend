@@ -24,7 +24,10 @@ import {
 } from "./queue.service";
 
 type Reader = Pick<Database, "select">;
-async function load(db: Reader, labId: string): Promise<ReviewRow[]> {
+export async function loadReviewQueue(
+  db: Reader,
+  labId: string,
+): Promise<ReviewRow[]> {
   const candidates = await db
     .select({
       id: submissions.submissionId,
@@ -136,7 +139,7 @@ async function load(db: Reader, labId: string): Promise<ReviewRow[]> {
 export class DrizzleReviewRepository implements ReviewRepository {
   constructor(private readonly db: Database) {}
   list(labId: string) {
-    return load(this.db, labId);
+    return loadReviewQueue(this.db, labId);
   }
   async decide(
     labId: string,
@@ -151,7 +154,9 @@ export class DrizzleReviewRepository implements ReviewRepository {
         .from(labPublications)
         .where(eq(labPublications.labId, labId));
       if (published) throw new AppError(409, "Lab is already published");
-      const row = (await load(tx, labId)).find((r) => r.id === itemId);
+      const row = (await loadReviewQueue(tx, labId)).find(
+        (r) => r.id === itemId,
+      );
       if (!row) {
         const [existing] = await tx
           .select({ id: reviewItems.reviewItemId })

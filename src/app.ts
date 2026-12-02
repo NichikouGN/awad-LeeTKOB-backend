@@ -20,6 +20,9 @@ import { LabService } from "./modules/lab/lab.service";
 import { createSubmissionModule } from "./modules/submissions/submission.index";
 import { DrizzleSubmissionRepository } from "./modules/submissions/submission.repository";
 import { SubmissionService } from "./modules/submissions/submission.service";
+import { createPublishModule } from "./modules/publish/publish.index";
+import { DrizzlePublishRepository } from "./modules/publish/publish.repository";
+import { PublishService } from "./modules/publish/publish.service";
 
 interface AppDependencies {
   db?: typeof db;
@@ -27,6 +30,7 @@ interface AppDependencies {
   classService?: ClassService;
   labService?: LabService;
   submissionService?: SubmissionService;
+  publishService?: PublishService;
 }
 const loadEnv = (name: string) => {
   const env = process.env[name];
@@ -56,6 +60,9 @@ export const createApp = (deps: AppDependencies = {}) => {
   const submissionService =
     deps.submissionService ??
     new SubmissionService(submissionRepository, labService, classService);
+  const publishRepository = new DrizzlePublishRepository(database);
+  const publishService =
+    deps.publishService ?? new PublishService(publishRepository, labService);
 
   return new Elysia()
     .use(createCorsPlugin())
@@ -90,6 +97,12 @@ export const createApp = (deps: AppDependencies = {}) => {
     .use(
       createSubmissionModule({
         submissionService,
+        jwtAuth: jwtPlugins.jwtAuth,
+      }),
+    )
+    .use(
+      createPublishModule({
+        publishService,
         jwtAuth: jwtPlugins.jwtAuth,
       }),
     );
