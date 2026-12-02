@@ -9,6 +9,7 @@ import type {
 import { checkHardRules } from "./hard-rules";
 import { sanitizeModelInput } from "./privacy";
 import { ModelProviderError } from "./gemini-model";
+import { parseAndValidateModelOutput } from "./schema-guardrail";
 
 type DecisionLog = {
   submission?: string;
@@ -30,36 +31,14 @@ type ReviewOptions = {
 function normalizeOutput(
   value: unknown,
   sourceCode: string,
+  expectedConstraintId: string,
 ): Pick<ConstraintVerdict, "verdict" | "evidence"> | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  if (
-    Object.keys(record).some((key) => key !== "verdict" && key !== "evidence")
-  )
-    return null;
-  if (
-    typeof record.verdict !== "string" ||
-    !["pass", "violation", "unsure"].includes(record.verdict) ||
-    !Array.isArray(record.evidence) ||
-    record.evidence.length > 12
-  )
-    return null;
-  if (record.verdict === "violation" && record.evidence.length === 0)
-    return null;
+  const schemaValid = parseAndValidateModelOutput(value, expectedConstraintId);
+  if (!schemaValid) return null;
+
   const lines = sourceCode.split(/\r?\n/);
   const evidenceItems: { line: number; text: string }[] = [];
-  for (const item of record.evidence) {
-    if (!item || typeof item !== "object") return null;
-    const evidence = item as Record<string, unknown>;
-    if (
-      Object.keys(evidence).some((key) => key !== "line" && key !== "text") ||
-      typeof evidence.line !== "number" ||
-      !Number.isInteger(evidence.line) ||
-      typeof evidence.text !== "string" ||
-      evidence.text.trim().length === 0
-    )
-      return null;
-
+  for (const evidence of schemaValid.evidence) {
     if (
       evidence.line >= 1 &&
       evidence.line <= lines.length &&
@@ -72,7 +51,7 @@ function normalizeOutput(
   }
 
   return {
-    verdict: record.verdict as ConstraintVerdict["verdict"],
+    verdict: schemaValid.verdict,
     evidence: evidenceItems,
   };
 }
@@ -166,6 +145,7 @@ export class ConstraintReviewService implements ConstraintReviewer {
             const normalizedOutput = normalizeOutput(
               output,
               sanitized.sourceCode,
+              result.constraint,
             );
             if (
               usage &&
