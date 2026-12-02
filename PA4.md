@@ -43,6 +43,10 @@
 ## Model host for held-out run
 - `generativelanguage.googleapis.com` (Gemini API endpoint `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`)
 
+## Fork pull requests and CI secrets
+- `GEMINI_API_KEY` is stored only in GitHub Actions repository secrets and never committed to git.
+- Pull requests opened from forks do not receive repository secrets; the `Verify model secret is available` step in `.github/workflows/pa4-eval.yml` fails fast without leaking credentials, and a maintainer must review and push the changes to an upstream branch before the required `eval` gate can run and pass.
+
 ## Where we stop it
 
 ### 1. Who pays when the checker is wrong?
