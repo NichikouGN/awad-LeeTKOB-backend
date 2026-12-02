@@ -14,7 +14,8 @@ const FORBIDDEN_MARK_KEYS = new Set([
 
 function hasForbiddenMarkKey(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
-  if (Array.isArray(value)) return value.some((item) => hasForbiddenMarkKey(item));
+  if (Array.isArray(value))
+    return value.some((item) => hasForbiddenMarkKey(item));
   for (const [key, nested] of Object.entries(
     value as Record<string, unknown>,
   )) {

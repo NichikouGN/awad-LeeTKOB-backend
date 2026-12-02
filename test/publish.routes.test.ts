@@ -51,10 +51,7 @@ function makeRow(
   };
 }
 
-function makeTestHarness(options: {
-  deadlineAt?: Date;
-  rows?: ReviewRow[];
-}) {
+function makeTestHarness(options: { deadlineAt?: Date; rows?: ReviewRow[] }) {
   const jwt = createJwtPlugins({
     accessSecret: "publish-test-access",
     refreshSecret: "publish-test-refresh",
@@ -283,7 +280,11 @@ describe("Human gate: Publish API and student deduction visibility", () => {
     // Resolve the sampled pass -> now Publish succeeds!
     const passRow = queueRows.find((r) => r.id === "p1");
     if (passRow) {
-      passRow.decision = { verdict: "pass", reason: "Spot checked", evidence: [] };
+      passRow.decision = {
+        verdict: "pass",
+        reason: "Spot checked",
+        evidence: [],
+      };
     }
     const publishRes = await app.handle(
       new Request(`http://localhost/labs/${labId}/publish`, {

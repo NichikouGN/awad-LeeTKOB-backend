@@ -120,18 +120,18 @@ export class ConstraintReviewService implements ConstraintReviewer {
             }
             modelCalled = true;
             result.method = "model";
-            const invocation = await withModelTimeout(
-              this.options.timeoutMs ?? 10_000,
-              (signal) => {
-                const request = { ...prompt, signal };
-                return this.options.model?.invoke
-                  ? this.options.model.invoke(request)
-                  : this.options.model!.review(request).then((output) => ({
-                      output,
-                      usage: undefined,
-                    }));
-              },
-            );
+            const model = this.options.model;
+            const invocation = await withModelTimeout<{
+              output: unknown;
+              usage: ModelUsage | undefined;
+            }>(this.options.timeoutMs ?? 10_000, (signal) => {
+              const request = { ...prompt, signal };
+              return model.invoke
+                ? model.invoke(request)
+                : model
+                    .review(request)
+                    .then((output) => ({ output, usage: undefined }));
+            });
             usage = invocation.usage;
             const output = invocation.output;
             const normalizedOutput = isFreeOfModelDeduction(output)

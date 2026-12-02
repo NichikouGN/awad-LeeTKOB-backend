@@ -1,7 +1,11 @@
 import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import type { Database } from "../../db/db";
 import { classStudents } from "../../db/schema/classes.schema";
-import { deductions, grades, labPublications } from "../../db/schema/grades.schema";
+import {
+  deductions,
+  grades,
+  labPublications,
+} from "../../db/schema/grades.schema";
 import { labConstraints, labs } from "../../db/schema/labs.schema";
 import { submissions } from "../../db/schema/submissions.schema";
 import { AppError } from "../../libs/errors/app-error";
@@ -255,7 +259,10 @@ export class DrizzlePublishRepository implements PublishRepository {
       .select()
       .from(deductions)
       .where(
-        and(eq(deductions.gradeId, grade.gradeId), eq(deductions.isActive, true)),
+        and(
+          eq(deductions.gradeId, grade.gradeId),
+          eq(deductions.isActive, true),
+        ),
       );
 
     return {
