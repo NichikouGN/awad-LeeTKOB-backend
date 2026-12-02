@@ -1,0 +1,12 @@
+[
+  {
+    "id": "C1",
+    "text": "Do not use STL dynamic containers: `std::stack`, `std::vector`, `std::deque`, `std::list` ",
+    "deduction": 3
+  },
+  {
+    "id": "C2",
+    "text": "You must define your own stack data structure (struct Stack or class Stack) backed by either a static array or a singly linked list, implementing `push`, `pop`, `top`, and `isEmpty` operations.",
+    "deduction": 3
+  }
+]

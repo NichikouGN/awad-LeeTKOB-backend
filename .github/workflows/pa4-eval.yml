@@ -1,0 +1,67 @@
+name: pa4-eval
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "pa4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify model secret is available
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: test -n "$GEMINI_API_KEY"
+
+      - name: Evaluate published dev set
+        env:
+          MODEL_OFF: "0"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          GEMINI_BILLING_TIER: free
+        run: |
+          mkdir -p checker-output
+          bun run checker devset checker-output/devset-predictions.jsonl
+          node devset/eval.mjs --data devset --predictions checker-output/devset-predictions.jsonl
+
+      - name: Evaluate our cases
+        env:
+          MODEL_OFF: "0"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          GEMINI_BILLING_TIER: free
+        run: |
+          bun run checker pa4-cases checker-output/pa4-cases-predictions.jsonl
+          node devset/eval.mjs --data pa4-cases --predictions checker-output/pa4-cases-predictions.jsonl
+
+      - name: Upload evaluation outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pa4-eval-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            checker-output/*predictions.jsonl
+            checker-output/*.cost-summary.json
+          if-no-files-found: ignore 
