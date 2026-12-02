@@ -10,6 +10,7 @@ import { checkHardRules } from "./hard-rules";
 import { sanitizeModelInput } from "./privacy";
 import { ModelProviderError } from "./gemini-model";
 import { parseAndValidateModelOutput } from "./schema-guardrail";
+import { ModelTimeoutError, withModelTimeout } from "./timeout-guardrail";
 
 type DecisionLog = {
   submission?: string;
@@ -87,8 +88,6 @@ export class ConstraintReviewService implements ConstraintReviewer {
         if (modelOff) result.reason = "model-off";
         else if (!this.options.model) result.reason = "model-not-configured";
         else {
-          const controller = new AbortController();
-          let timer: ReturnType<typeof setTimeout> | undefined;
           let reservation: string | null = null;
           let usage: ModelUsage | undefined;
           let reservedMicros = 0;
@@ -123,23 +122,20 @@ export class ConstraintReviewService implements ConstraintReviewer {
               if (!reservation)
                 throw new ModelProviderError("model-budget-exhausted");
             }
-            const deadline = new Promise<never>((_, reject) => {
-              timer = setTimeout(() => {
-                controller.abort();
-                reject(new Error("model-timeout"));
-              }, this.options.timeoutMs ?? 10_000);
-            });
             modelCalled = true;
             result.method = "model";
-            const request = { ...prompt, signal: controller.signal };
-            const invocation = await Promise.race([
-              this.options.model.invoke
-                ? this.options.model.invoke(request)
-                : this.options.model
-                    .review(request)
-                    .then((output) => ({ output, usage: undefined })),
-              deadline,
-            ]);
+            const invocation = await withModelTimeout(
+              this.options.timeoutMs ?? 10_000,
+              (signal) => {
+                const request = { ...prompt, signal };
+                return this.options.model?.invoke
+                  ? this.options.model.invoke(request)
+                  : this.options.model!.review(request).then((output) => ({
+                      output,
+                      usage: undefined,
+                    }));
+              },
+            );
             usage = invocation.usage;
             const output = invocation.output;
             const normalizedOutput = normalizeOutput(
@@ -164,13 +160,13 @@ export class ConstraintReviewService implements ConstraintReviewer {
               delete result.reason;
             } else result.reason = "model-output-invalid";
           } catch (error) {
-            result.reason = controller.signal.aborted
-              ? "model-timeout"
-              : error instanceof ModelProviderError
-                ? error.reason
-                : "model-unavailable";
+            result.reason =
+              error instanceof ModelTimeoutError
+                ? "model-timeout"
+                : error instanceof ModelProviderError
+                  ? error.reason
+                  : "model-unavailable";
           } finally {
-            if (timer) clearTimeout(timer);
             if (reservation && this.options.ledger) {
               try {
                 await this.options.ledger.finish(reservation, {
