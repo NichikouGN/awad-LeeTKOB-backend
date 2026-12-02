@@ -93,6 +93,7 @@ async function load(db: Reader, labId: string): Promise<ReviewRow[]> {
       desc(reviewItems.reviewItemId),
     );
   const seen = new Set<string>();
+  const sampleSeed = `${process.env.REVIEW_SAMPLE_SEED ?? "leetkob-review-sample-v1"}:${labId}`;
   return selectQueue(
     rows
       .filter((r) => {
@@ -129,6 +130,7 @@ async function load(db: Reader, labId: string): Promise<ReviewRow[]> {
         required: false,
         sampledPass: false,
       })),
+    sampleSeed,
   );
 }
 export class DrizzleReviewRepository implements ReviewRepository {

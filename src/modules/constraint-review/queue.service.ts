@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AppError } from "../../libs/errors/app-error";
 import type { LabService } from "../lab/lab.service";
 import { formatProposalReason } from "./cost-cap-guardrail";
@@ -34,13 +35,22 @@ export interface ReviewRepository {
     input: Decision,
   ): Promise<void>;
 }
-export function selectQueue(rows: ReviewRow[]): ReviewRow[] {
+function sampleRank(seed: string, id: string): string {
+  return createHash("sha256").update(`${seed}:${id}`).digest("hex");
+}
+
+export function selectQueue(
+  rows: ReviewRow[],
+  seed: string = process.env.REVIEW_SAMPLE_SEED ?? "leetkob-review-sample-v1",
+): ReviewRow[] {
   const passes = rows
     .filter((r) => r.proposedVerdict === "pass")
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const sample = new Set(
-    passes.slice(0, Math.ceil(passes.length / 10)).map((r) => r.id),
-  );
+    .sort((a, b) => {
+      const diff = sampleRank(seed, a.id).localeCompare(sampleRank(seed, b.id));
+      return diff !== 0 ? diff : a.id.localeCompare(b.id);
+    });
+  const sampleSize = Math.ceil(passes.length / 10);
+  const sample = new Set(passes.slice(0, sampleSize).map((r) => r.id));
   return rows.map((row) => ({
     ...row,
     sampledPass: sample.has(row.id),
